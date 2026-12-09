@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#22356b">
+<meta name="robots" content="noindex,nofollow">
+<title>متابعة القضايا</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f5fa;--card:#fff;--ink:#161a2e;--mut:#5a6283;--line:#d8dcec;--pri:#22356b;--pri-ink:#fff;--acc:#c2410c;--ok:#2f7d5b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1222;--card:#171c33;--ink:#e9ecf8;--mut:#9aa4c8;--line:#2b3257;--pri:#8ea6f2;--pri-ink:#0a0f24;--acc:#f09166;--ok:#5fc59a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tajawal,Tahoma,sans-serif;font-size:17px;line-height:1.6}
+main{max-width:640px;margin:auto;padding:18px 16px 40px}
+h1{font-family:Amiri,'Times New Roman',serif;font-size:27px;margin:4px 0;color:var(--pri)}
+h2{font-size:18px;margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:15px}
+.tag{font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+.tag.on{border-color:var(--ok);color:var(--ok)}
+.late{color:var(--acc);font-weight:700;min-height:1.4em}
+.next{background:var(--bg);border-radius:10px;padding:10px;margin:8px 0}
+.money{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;text-align:center}
+.money div{background:var(--bg);border-radius:10px;padding:8px;font-size:14px;color:var(--mut)}
+.money b{display:block;font-size:17px;color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--pri);color:var(--pri-ink);border:0;border-radius:10px;padding:11px 18px;font-weight:700;width:100%}
+.btn.g{background:none;color:var(--pri);border:1px solid var(--line);width:auto;padding:8px 14px}
+.pill{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 18px;font-size:15px}
+.pill.on{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+.tabs{display:flex;gap:8px;margin:14px 0}
+label{display:block;margin-top:10px;font-size:14px;color:var(--mut)}
+input{width:100%;font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+details{margin-top:8px}summary{cursor:pointer;color:var(--pri)}
+.h{padding:6px 0;border-top:1px solid var(--line)}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ld=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let CFG=ld('gp-cfg'),SES=ld('gp-ses'),mode='in',msg='',INV='',rows=null,busy=false,EM='';
+{const h=new URLSearchParams(location.hash.slice(1));if(h.get('u')&&h.get('k')){CFG={url:h.get('u').replace(/\/+$/,''),key:h.get('k')};sv('gp-cfg',CFG);INV=(h.get('c')||'').toUpperCase();if(INV)mode='up';history.replaceState(null,'',location.pathname+location.search)}}
+const money=n=>Number(n||0).toLocaleString('ar-EG')+' ج';
+const fd=(d,t)=>d?new Date(d+'T00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(t?' · '+t:''):'';
+function tok(j){SES={a:j.access_token,r:j.refresh_token,e:Date.now()+(j.expires_in||3600)*1000,m:(j.user&&j.user.email)||SES.m};sv('gp-ses',SES)}
+async function api(path,o={}){
+ if(SES.r&&Date.now()>SES.e-60000){
+  const r=await fetch(CFG.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:CFG.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:SES.r})});
+  if(!r.ok){SES={};sv('gp-ses',SES);throw new Error('auth')}
+  tok(await r.json());
+ }
+ return fetch(CFG.url+path,{...o,headers:{apikey:CFG.key,Authorization:'Bearer '+SES.a,'Content-Type':'application/json',...(o.headers||{})}});
+}
+async function claim(code){
+ const r=await api('/rest/v1/rpc/claim_invite',{method:'POST',body:JSON.stringify({code})});
+ if(!r.ok)return false;
+ return !!(await r.json());
+}
+async function load(){
+ if(!SES.a){rows=null;return}
+ try{
+  const r=await api('/rest/v1/portal?select=client_name,data,updated_at');
+  if(r.status===401){SES={};sv('gp-ses',SES);rows=null;return}
+  if(!r.ok)throw new Error(r.status);
+  rows=await r.json();
+ }catch(e){if(e.message==='auth')rows=null;else msg='تعذّر تحميل البيانات. تأكد من الإنترنت.'}
+}
+async function auth(){
+ EM=$('#em').value.trim();const p=$('#pw').value,c=$('#iv')?$('#iv').value.trim().toUpperCase():'';
+ if(!EM||!p||(mode==='up'&&!c)){msg='اكتب كل البيانات';return draw()}
+ if(mode==='up'&&p.length<6){msg='كلمة السر 6 أحرف على الأقل';return draw()}
+ busy=true;msg='';draw();
+ try{
+  const r=await fetch(CFG.url+(mode==='up'?'/auth/v1/signup':'/auth/v1/token?grant_type=password'),{method:'POST',headers:{apikey:CFG.key,'Content-Type':'application/json'},body:JSON.stringify({email:EM,password:p})});
+  const j=await r.json();
+  if(!r.ok||!j.access_token){
+   msg=mode==='up'?(/registered|exists/i.test(j.msg||j.message||'')?'هذا البريد مسجل بالفعل. اختر «دخول».':'تعذّر إنشاء الحساب. تواصل مع المكتب.'):'البريد أو كلمة السر غير صحيحة.';
+   busy=false;return draw();
+  }
+  tok(j);
+  if(mode==='up'&&!(await claim(c)))msg='كود الدعوة غير صحيح أو مستخدم من قبل. اطلب كودًا جديدًا من المكتب.';
+  mode='in';await load();
+ }catch(x){msg='تعذّر الاتصال. تأكد من الإنترنت.'}
+ busy=false;draw();
+}
+async function claimNow(){
+ const c=$('#iv').value.trim().toUpperCase();if(!c)return;
+ busy=true;msg='';draw();
+ try{msg=(await claim(c))?'':'كود الدعوة غير صحيح أو مستخدم من قبل.';await load()}catch(e){msg='تعذّر الاتصال.'}
+ busy=false;draw();
+}
+function out(){SES={};sv('gp-ses',SES);rows=null;msg='';draw()}
+function caseCard(c){
+ const hs=(c.hearings||[]).slice().reverse();
+ return `<div class="card"><div class="row"><b>${esc(c.title)}</b><span class="tag ${c.status==='جارية'?'on':''}">${esc(c.status)}</span></div><div class="mut">${esc(c.no)}${c.court?' · '+esc(c.court):''}</div>${c.next?`<div class="next"><b>الجلسة القادمة</b><div>${fd(c.next.date,c.next.time)}</div></div>`:'<div class="mut" style="margin:8px 0">لا توجد جلسة قادمة محددة حاليًا.</div>'}${c.fee!=null?`<div class="money"><div>الأتعاب<b>${money(c.fee)}</b></div><div>المدفوع<b>${money(c.paid)}</b></div><div>المتبقي<b>${money(c.fee-c.paid)}</b></div></div>`:''}${hs.length?`<details><summary>الجلسات السابقة (${hs.length})</summary>${hs.map(h=>`<div class="h"><b>${fd(h.date)}</b>${h.result?`<div class="mut">${esc(h.result)}</div>`:''}</div>`).join('')}</details>`:''}</div>`;
+}
+function draw(){
+ const A=$('#app');
+ if($('#em'))EM=$('#em').value;
+ if(!CFG.url){A.innerHTML='<h1>متابعة القضايا</h1><div class="card">افتح الرابط الذي أرسله لك المكتب لتفعيل الصفحة.</div>';return}
+ if(!SES.a){
+  A.innerHTML=`<h1>متابعة القضايا</h1><div class="mut">سجّل دخولك لمتابعة قضاياك مع المكتب.</div><div class="tabs"><button class="pill ${mode==='in'?'on':''}" onclick="mode='in';msg='';draw()">دخول</button><button class="pill ${mode==='up'?'on':''}" onclick="mode='up';msg='';draw()">حساب جديد</button></div><div class="card"><label>البريد الإلكتروني<input id="em" type="email" dir="ltr" autocomplete="username" value="${esc(EM)}"></label><label>كلمة السر<input id="pw" type="password" dir="ltr" autocomplete="${mode==='up'?'new-password':'current-password'}"></label>${mode==='up'?`<label>كود الدعوة (من المكتب)<input id="iv" dir="ltr" autocapitalize="characters" value="${esc(INV)}"></label>`:''}<div class="late">${esc(msg)}</div><button class="btn" ${busy?'disabled':''} onclick="auth()">${busy?'جارٍ…':mode==='up'?'إنشاء الحساب':'دخول'}</button></div>`;
+  return;
+ }
+ if(rows===null){A.innerHTML='<div class="mut">جارٍ التحميل…</div>';return}
+ const r0=rows[0],name=r0?r0.data.name:'',of=r0?r0.data.office:'متابعة القضايا';
+ let h=`<div class="row"><h1>${esc(of||'متابعة القضايا')}</h1><button class="btn g" onclick="out()">خروج</button></div>`;
+ if(msg)h+=`<div class="late">${esc(msg)}</div>`;
+ if(!rows.length)h+=`<div class="card"><b>لا توجد قضايا مرتبطة بحسابك بعد.</b><div class="mut">اكتب كود الدعوة الذي أرسله لك المكتب.</div><label>كود الدعوة<input id="iv" dir="ltr" autocapitalize="characters"></label><div style="height:10px"></div><button class="btn" ${busy?'disabled':''} onclick="claimNow()">ربط</button></div>`;
+ else rows.forEach(r=>{
+  h+=`<div class="mut">أهلًا ${esc(r.data.name||'')}</div><h2>قضاياك</h2>`+((r.data.cases||[]).length?r.data.cases.map(caseCard).join(''):'<div class="card mut">لا توجد قضايا معروضة حاليًا.</div>')+`<div class="mut">آخر تحديث: ${new Date(r.updated_at).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'})}</div>`;
+ });
+ h+='<p class="mut" style="margin-top:20px;font-size:14px">هذه المعلومات للاسترشاد فقط، وللتفاصيل تواصل مع المكتب مباشرة.</p>';
+ A.innerHTML=h;
+}
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&SES.a){await load();draw()}});
+(async()=>{if(SES.a)await load();else rows=null;draw()})();
+</script>
+</body>
+</html>
